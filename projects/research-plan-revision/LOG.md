@@ -15,3 +15,11 @@
 - 使った検索・取得の回数: 約0回
 - 次回やること: D-01（デモの骨組みと実験選択画面）
 - 問題: なし
+
+## 2026-12-01 14:38 JST
+- 作業: D-01 デモの骨組みと実験選択画面（perception-control/demo/ に build.mjs・stimulus.js・index.html・experiment.js・README.md・スクリーンショット3枚）。Playwright で 1A〜1D の試行まで進めることを確認
+- 監査: 合格（軽微な指摘3点。画素/度の説明は修正済み、他2点は STATUS.md に記録）
+- 追加した提案: なし
+- 使った検索・取得の回数: 約13回（jsPsych 8 の版と CDN パスの確認。curl による npm registry・jsdelivr への取得。プロンプトで executor に示した10回の目安を3回超過、全体の上限20回以内）
+- 次回やること: 論点 I-01（試行数と所要時間）の検討
+- 問題: なし
