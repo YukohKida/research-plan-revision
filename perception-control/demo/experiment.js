@@ -1,7 +1,8 @@
-// demo/experiment.js — 実験1（1A〜1D）の手続きを確かめるためのデモ（D-02：1A の判断試行）
+// demo/experiment.js — 実験1（1A〜1D）の手続きを確かめるためのデモ（D-02：1A の判断試行、D-03：1C の再現課題）
 //
 // 合わせた版: perception-control/docs/05_改訂案_実験計画のオンライン化.md（2026-11-23）。
 //   判定待ちの P-001・P-002（2026-12-01）は 1A の試行の流れ・時間・教示を変えないので、05 のままとした。
+//   判定待ちの P-001〜P-004（2026-12-02 時点）は 1C の試行の流れ・時間・教示も変えないので、1C も 05 のままとした。
 //   05 に書かれていない細部（応答の4キーなど）は 01_研究計画書.md 3.2節の「現行の内容」に従う。
 //   どちらにも書かれていない値は DEMO_ASSUMPTION と印を付けた（README.md の表を参照）。
 // 前提: jsPsych 8 と demo/stimulus.js（window.Schultz2013）が先に読み込まれていること。
@@ -37,6 +38,19 @@ const CONFIG = {
   //   デモでは 判断 2シーン × 3 b（下の添字の b）× 1回 = 6 ＋ シーンのみ 2シーン × 1回 = 2 の計8試行にする。
   demo1A_bIndex: [1, 3, 5],         // b = 1/6, 3/6, 5/6
   demo1A_sceneOnlyPerScene: 1,
+  // DEMO_ASSUMPTION(1C-b): 05 の 1C は「再現：境界付近の2 b」「判断：3 b」とだけ書く。予備A1の PSE がまだないので、
+  //   原典の PSE（b の範囲の約45%）を挟む水準を、上の7水準から仮に選ぶ。
+  demo1C_reproBIndex: [2, 3],       // b = 2/6, 3/6
+  demo1C_judgeBIndex: [2, 3, 4],    // b = 2/6, 3/6, 4/6
+  // DEMO_ASSUMPTION(1C-demo-subset): 05 の 1C は 再現 2シーン × 2 b × 6回 = 24 ＋ 判断 2シーン × 3 b × 3回 = 18。
+  //   デモでは 再現 2シーン × 2 b × 1回 = 4 ＋ 判断 2シーン × 1回 = 2（b は上の3 b から重ならないように無作為）の計6試行。
+  demo1C_judgePerScene: 1,
+  // 05 §2「再現（3.3 秒）」の行：調整 約8 秒（見積もり）。終了画面で実測と比べる。
+  reproAssumedSec: 8,
+  // DEMO_ASSUMPTION(repro-step): 矢印キー1回で b を 0.02 動かす（0〜1 を50段階）。押し続けると続けて変わる。
+  reproStep: 0.02,
+  // DEMO_ASSUMPTION(repro-keys): ← で b を下げ、→ で b を上げる。Enter で決定。向きは参加者間で入れ替えない。
+  reproDecideKey: 'Enter',
   grayBg: '#808080',
 };
 
@@ -75,7 +89,7 @@ const EXPERIMENTS = {
           unique: 'この実験に固有の試行（提示時間 3.3 秒と 1.5 秒の混在）は今後追加予定（D-04）。' },
   '1C': { title: '1C 見えの変化',        question: '移動は「どう見えたか」にも現れるか',
           trials: '再現 24 試行 ＋ 判断 18 試行を無作為に混ぜる',
-          unique: 'この実験に固有の試行（課題の事後指定と再現課題）は今後追加予定（D-03）。' },
+          unique: 'デモでは再現4試行（2シーン × 境界付近の2 b）と判断2試行を無作為な順に混ぜ、判断か再現かは点が消えてから知らせる。最後に背景の再認テスト4問を行う。' },
   '1D': { title: '1D 判断の段階の効果',  question: 'シーンを点の後に見せても PSE は動くか',
           trials: 'シーンが後 40 試行 ＋ シーンが先 20 試行を無作為に混ぜる',
           unique: 'この実験に固有の試行（シーンが後）は今後追加予定（D-04）。' },
@@ -177,6 +191,100 @@ TrialDisplayPlugin.info = {
   },
 };
 
+// ---- 再現課題のプラグイン（1C） ----------------------------------------------------
+// 01 3.2節「再現：灰色の背景の上で比較用の点が動き続ける。矢印キーでその b を変え、『さっきの動きと同じ』に
+// なったところで決定する。b の初期値は試行ごとに無作為にする」を実装する。
+// DEMO_ASSUMPTION(repro-loop): 「動き続ける」の作り方は 01・05 に書かれていない。デモでは次のようにする。
+//   - 提示した点と同じ長さ（3.3 秒）の軌道を作って再生し、終わったら新しい乱数の種で次の 3.3 秒を作って続ける
+//     （つなぎ目では点が中央付近に戻る）。
+//   - b を変えたときは、同じ種・同じフレームの位置から新しい b の軌道に切り替える。点が跳ばないように位置の差を
+//     ずらして足す（ずらした軌道が描画領域から出ないように、ずらす量は制限する）。
+//   - 時間制限はない。b の値は画面に出さない。
+const clampB = (b) => Math.min(1, Math.max(0, Math.round(b / CONFIG.reproStep) * CONFIG.reproStep));
+class ReproductionPlugin {
+  constructor(jsPsych) { this.jsPsych = jsPsych; }
+  trial(display_element, trial) {
+    const [w, h] = canvasSize();
+    this.prevBg = document.body.style.background;
+    document.body.style.background = CONFIG.grayBg;
+    display_element.innerHTML = `<canvas id="repro-canvas" width="${w}" height="${h}" style="display:block;margin:0 auto;"></canvas>
+      <div style="color:#000;font-size:18px;margin-top:10px;">${trial.prompt}</div>`;
+    const ctx = display_element.querySelector('#repro-canvas').getContext('2d');
+    const info = trial.setup();          // { initial_b, ... }
+    const margin = 8;
+    const gen = (beta, seed) => S.generateTrajectory({ beta, model: 'vector', durationSec: CONFIG.dotSec,
+      fps: CONFIG.fps, pxPerDeg: CONFIG.pxPerDeg, seed });
+    let b = clampB(info.initial_b);
+    let seed = newSeed();
+    let traj = gen(b, seed);
+    let off = { x: 0, y: 0 };
+    let clipStart = null, onset = null, i = 0, clips = 0, presses = 0, done = false;
+    const path = [{ t_ms: 0, b }];
+    const clampOff = (tr, o) => {
+      let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
+      for (let k = 0; k < tr.n; k++) {
+        mnx = Math.min(mnx, tr.x[k]); mxx = Math.max(mxx, tr.x[k]);
+        mny = Math.min(mny, tr.y[k]); mxy = Math.max(mxy, tr.y[k]);
+      }
+      const lim = (v, lo, hi) => lo > hi ? 0 : Math.min(hi, Math.max(lo, v));
+      return { x: lim(o.x, -(w / 2 - margin) - mnx, (w / 2 - margin) - mxx),
+               y: lim(o.y, -(h / 2 - margin) - mny, (h / 2 - margin) - mxy) };
+    };
+    const onKey = (e) => {
+      if (done || onset === null) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const nb = clampB(b + (e.key === 'ArrowRight' ? 1 : -1) * CONFIG.reproStep);
+        presses += 1;
+        if (nb === b) return;
+        const px = traj.x[i] + off.x, py = traj.y[i] + off.y;
+        const nt = gen(nb, seed);
+        off = clampOff(nt, { x: px - nt.x[i], y: py - nt.y[i] });
+        traj = nt; b = nb;
+        path.push({ t_ms: Math.round(performance.now() - onset), b });
+      } else if (e.key === CONFIG.reproDecideKey) {
+        e.preventDefault();
+        done = true;
+        const rt = performance.now() - onset;
+        document.removeEventListener('keydown', onKey);
+        display_element.innerHTML = '';
+        document.body.style.background = this.prevBg;
+        this.jsPsych.finishTrial({ ...info, adjusted_b: b, adjust_rt: rt, key_presses: presses,
+                                   clips_shown: clips, b_path: path });
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const step = (now) => {
+      if (done) return;
+      if (clipStart === null) { clipStart = now; clips = 1; if (onset === null) onset = now; }
+      i = Math.floor((now - clipStart) * CONFIG.fps / 1000);
+      if (i >= traj.n) {
+        seed = newSeed(); traj = gen(b, seed); off = { x: 0, y: 0 };
+        clipStart = now; clips += 1; i = 0;
+      }
+      drawBackground(ctx, w, h, 'gray');
+      drawDot(ctx, w, h, traj.x[i] + off.x, traj.y[i] + off.y);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+ReproductionPlugin.info = {
+  name: 'demo-reproduction',
+  version: '0.1.0',
+  parameters: {
+    setup: { type: ParameterType.FUNCTION, default: undefined },   // () => ({ initial_b, ...記録する情報 })
+    prompt: { type: ParameterType.HTML_STRING, default: '' },
+  },
+  data: {
+    adjusted_b: { type: ParameterType.FLOAT },
+    adjust_rt: { type: ParameterType.FLOAT },
+    key_presses: { type: ParameterType.INT },
+    clips_shown: { type: ParameterType.INT },
+    b_path: { type: ParameterType.COMPLEX },
+  },
+};
+
 // ---- 実験の組み立て -----------------------------------------------------------
 const jsPsych = initJsPsych({
   on_finish: () => {},
@@ -202,6 +310,27 @@ function build1AList() {
   }
   return jsPsych.randomization.shuffle(list);
 }
+// 1C のデモの試行の並び（DEMO_ASSUMPTION(1C-demo-subset)、1C-b）。再現と判断を無作為な順に混ぜる（05 §3.2「無作為に混ぜる」）。
+// 再現の初期 b は、試行の開始時ではなく並びを作るときに決めてデータに残す（DEMO_ASSUMPTION(repro-initial)：0〜1 の
+// 0.02 刻みから一様に無作為。01 は「試行ごとに無作為」とだけ書く）。
+function build1CList() {
+  const list = [];
+  const judgeB = jsPsych.randomization.sampleWithoutReplacement(CONFIG.demo1C_judgeBIndex, 2 * CONFIG.demo1C_judgePerScene);
+  let jb = 0;
+  for (const scene of ['leaf', 'fly']) {
+    for (const bi of CONFIG.demo1C_reproBIndex) {
+      list.push({ trial_type: 'reproduction', scene, b: CONFIG.bLevels[bi], seed: newSeed(),
+                  initial_b: clampB(Math.floor(Math.random() * (1 / CONFIG.reproStep + 1)) * CONFIG.reproStep) });
+    }
+    for (let r = 0; r < CONFIG.demo1C_judgePerScene; r++) {
+      list.push({ trial_type: 'judgment', scene, b: CONFIG.bLevels[judgeB[jb++]], seed: newSeed() });
+    }
+  }
+  return jsPsych.randomization.shuffle(list);
+}
+const usesList = () => state.exp === '1A' || state.exp === '1C';
+const hasRecog = () => state.exp === '1A' || state.exp === '1C';
+
 // 再認テスト（DEMO_ASSUMPTION(recog-format)）：05 は「最後の背景の再認テスト（8問）約0.5分」、01 は
 // 「どの背景が出たかを尋ねる」とだけ書く。デモでは、出た背景2つと出なかった背景2つを1枚ずつ見せ、
 // 「出た／出なかった」を2つのキーで答える4問にする。
@@ -219,8 +348,8 @@ const selectScreen = {
       const e = EXPERIMENTS[k];
       return `<tr><td style="padding:4px 10px;font-weight:bold;">${e.title}</td><td style="padding:4px 10px;">${e.question}<br><small>${e.trials}</small></td></tr>`;
     }).join('');
-    return `<h2>実験1 デモ（改訂案 05 に準拠／D-02：1A の判断試行）</h2>
-      <p>確かめたい実験を選んでください。1A では8試行と背景の再認テストを、1B〜1D では代表的な1試行を体験できます。</p>
+    return `<h2>実験1 デモ（改訂案 05 に準拠／D-02：1A の判断試行、D-03：1C の再現課題）</h2>
+      <p>確かめたい実験を選んでください。1A では8試行と背景の再認テストを、1C では再現と判断の6試行と背景の再認テストを、1B・1D では代表的な1試行を体験できます。</p>
       <table style="margin:0 auto;text-align:left;font-size:15px;">${rows}</table>`;
   },
   choices: Object.keys(EXPERIMENTS),
@@ -235,13 +364,20 @@ const selectScreen = {
 // 教示（短縮版）。「葉」「ハエ」という語は使わない（01 3.2節「教示」、05 §3.2「教示は共通」）。
 const keyTable = () => RESPONSE_KEYS.map(k =>
   `<tr><td style="padding:2px 12px;font-size:20px;"><b>${k.key.toUpperCase()}</b></td><td style="padding:2px 12px;text-align:left;">${k.label}</td></tr>`).join('');
+// 1C の教示（DEMO_ASSUMPTION(1C-instruction)：01・05 は教示文を書いていない。2つの課題があり、どちらになるかは
+// 点が消えてから知らせることを先に伝える）。「葉」「ハエ」という語は使わない。
+const instructions1C = () => `
+      <p>点が消えた後に、次の<b>2つの課題のどちらか</b>が出ます。どちらになるかは、点が消えてから知らせます。</p>
+      <p><b>課題「判断」</b>：点が生きているように見えたかどうかと、その答えにどのくらい確信があるかを、次の4つのキーのどれか一つで答えます。</p>
+      <table style="margin:0 auto;">${keyTable()}</table>
+      <p><b>課題「再現」</b>：灰色の画面で、別の点が動き続けます。左右の矢印キー（← →）でこの点の動き方を変えて、さきほど見た点と同じ動きに見えるようにしてください。キーを押し続けると、続けて変わります。同じに見えたら Enter キーで決めます。時間の制限はありません。</p>`;
 const instructions = {
   type: jsPsychHtmlKeyboardResponse,
   stimulus: () => `<div style="max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
       <h3 style="text-align:center;">説明（短縮版）</h3>
       <p>画面の中央に十字が出たら、十字を見てください。続いて背景の写真が出て、その上で白い点がしばらく動きます。</p>
-      <p>点が消えたら、<b>点が生きているように見えたかどうか</b>と、その答えにどのくらい確信があるかを、次の4つのキーのどれか一つで答えてください。</p>
-      <table style="margin:0 auto;">${keyTable()}</table>
+      ${state.exp === '1C' ? instructions1C() : `<p>点が消えたら、<b>点が生きているように見えたかどうか</b>と、その答えにどのくらい確信があるかを、次の4つのキーのどれか一つで答えてください。</p>
+      <table style="margin:0 auto;">${keyTable()}</table>`}
       ${state.exp === '1A' ? '<p>点が出ないこともあります。そのときも、同じ4つのキーのどれか一つで答えてください。</p>' : ''}
       <p>背景については、最後にどの背景が出たかを尋ねます。</p>
       <p style="color:#555;font-size:14px;">［デモの注記］選んだ実験：${EXPERIMENTS[state.exp].title}。${EXPERIMENTS[state.exp].unique}</p>
@@ -250,9 +386,9 @@ const instructions = {
   data: { demo_screen: 'instructions' },
   on_finish: () => {
     // 1A の試行の並びと再認テストの並びを、ここで新しく作る（「別の実験を選ぶ」で戻ったときも作り直す）。
-    state.trialList = state.exp === '1A' ? build1AList() : [];
+    state.trialList = state.exp === '1A' ? build1AList() : state.exp === '1C' ? build1CList() : [];
     state.idx = 0;
-    state.recogList = state.exp === '1A' ? buildRecogList() : [];
+    state.recogList = hasRecog() ? buildRecogList() : [];
     state.recogIdx = 0;
   },
 };
@@ -277,9 +413,9 @@ const displayTrial = {
   type: TrialDisplayPlugin,
   // setup は試行の開始時にプラグインが1回だけ呼ぶ。条件、軌道、段階をまとめて決める。
   setup: () => {
-    const t = state.exp === '1A' ? state.trialList[state.idx] : makeSingleTrialInfo();
-    current = { ...t, trial_no: state.exp === '1A' ? state.idx + 1 : 1, scene_order: 'scene-first',
-                dot_sec: t.trial_type === 'judgment' ? CONFIG.dotSec : null, experiment: state.exp };
+    const t = usesList() ? state.trialList[state.idx] : makeSingleTrialInfo();
+    current = { ...t, trial_no: usesList() ? state.idx + 1 : 1, scene_order: 'scene-first',
+                dot_sec: t.trial_type === 'scene-only' ? null : CONFIG.dotSec, experiment: state.exp };
     let phases, trajectory = null;
     if (current.trial_type === 'scene-only') {
       // 05 §2「シーンのみ」：固視 0.3 + シーン 1.0 + シーンのまま 2.0 → 応答（空白は入れない）。
@@ -290,6 +426,8 @@ const displayTrial = {
       ];
     } else {
       // 05 §2「判断（シーンが先、3.3 秒）」：固視 0.3 + シーン 1.0 + 点 3.3 + 空白 0.3 → 応答。
+      // 05 §2「再現（3.3 秒）」も点が消えるまでは同じ（固視 0.3 + シーン 1.0 + 点 3.3 + 空白 0.3 → 調整）。
+      // 1C では、この時点ではまだ課題を知らせない（課題の事後指定、05 §3.2・01 3.2節）。
       phases = [
         { kind: 'fixation', ms: CONFIG.fixationMs, bg: 'gray' },
         { kind: 'scene', ms: CONFIG.sceneOnlyMs, bg: current.scene },
@@ -307,9 +445,13 @@ const displayTrial = {
 
 // 応答。シーンのみの試行でも、判断試行と同じ問いと同じ4キーにする
 // （DEMO_ASSUMPTION(scene-only-question)：05 は何を尋ねるかを書いていない。01 は「推測で答えてもらう」）。
+// 1C では、応答画面の最上部に課題名を出して、ここで初めて課題を知らせる（DEMO_ASSUMPTION(task-cue)：01 は
+// 「灰色の画面 300 ms → 課題の指定 → 応答」、05 §2 の内訳には課題の指定の時間がない。デモでは独立した画面を
+// 置かず、応答画面・再現画面そのものに課題名を出す）。
+const cueHtml = (name) => state.exp === '1C' ? `<p style="font-size:24px;font-weight:bold;">課題：${name}</p>` : '';
 const response = {
   type: jsPsychHtmlKeyboardResponse,
-  stimulus: () => `<p style="font-size:20px;">点は生きているように見えましたか。</p><table style="margin:0 auto;">${keyTable()}</table>`,
+  stimulus: () => `${cueHtml('判断')}<p style="font-size:20px;">点は生きているように見えましたか。</p><table style="margin:0 auto;">${keyTable()}</table>`,
   choices: RESPONSE_KEYS.map(k => k.key),
   data: { demo_screen: 'response' },
   on_finish: (data) => {
@@ -321,6 +463,18 @@ const response = {
   },
 };
 
+const responseNode = { timeline: [response], conditional_function: () => current.trial_type !== 'reproduction' };
+
+// 再現（1C）。生きているかどうかは尋ねない（01 3.2節・第5章）。
+const reproduction = {
+  type: ReproductionPlugin,
+  prompt: () => `${cueHtml('再現')}<p>さきほど見た点と同じ動きになるように、← → キーでこの点の動き方を変えてください。同じに見えたら Enter キーで決めます。</p>`,
+  setup: () => ({ initial_b: current.initial_b, trial_type: current.trial_type, trial_no: current.trial_no,
+                  scene: current.scene, b: current.b, seed: current.seed, experiment: state.exp,
+                  demo_screen: 'reproduction' }),
+};
+const reproductionNode = { timeline: [reproduction], conditional_function: () => current.trial_type === 'reproduction' };
+
 // 試行間隔 0.3 秒。シーンのみの試行の後にも同じ間隔を入れる（DEMO_ASSUMPTION(scene-only-iti)：
 // 05 §2 の「シーンのみ」の内訳には試行間隔がない）。
 const iti = {
@@ -331,18 +485,18 @@ const iti = {
   data: { demo_screen: 'iti' },
 };
 
-// 1A：8試行を続ける。1B〜1D：1試行だけ。
-const trialsBlock1A = {
-  timeline: [displayTrial, response, iti],
-  conditional_function: () => state.exp === '1A',
+// 1A：8試行を続ける。1C：6試行（再現4・判断2）を続ける。1B・1D：1試行だけ。
+const trialsBlockList = {
+  timeline: [displayTrial, responseNode, reproductionNode, iti],
+  conditional_function: () => usesList(),
   loop_function: () => { state.idx += 1; return state.idx < state.trialList.length; },
 };
 const singleTrialBlock = {
   timeline: [displayTrial, response, iti],
-  conditional_function: () => state.exp !== '1A',
+  conditional_function: () => !usesList(),
 };
 
-// ---- 背景の再認テスト（1A のみ。DEMO_ASSUMPTION(recog-format)） -------------------
+// ---- 背景の再認テスト（1A と 1C。DEMO_ASSUMPTION(recog-format)） -------------------
 const recogIntro = {
   type: jsPsychHtmlKeyboardResponse,
   stimulus: `<div style="max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
@@ -379,7 +533,7 @@ const recogBlock = {
     timeline: [recogTrial],
     loop_function: () => { state.recogIdx += 1; return state.recogIdx < state.recogList.length; },
   }],
-  conditional_function: () => state.exp === '1A',
+  conditional_function: () => hasRecog(),
 };
 
 // ---- 終了画面 -----------------------------------------------------------------
@@ -408,6 +562,57 @@ function endScreen1A() {
     <table style="font-size:12px;border-collapse:collapse;" border="1" cellpadding="3">
       <tr><th>#</th><th>背景</th><th>実際</th><th>応答</th><th>正誤</th></tr>${recRows}</table></div>`;
 }
+// 1C の終了画面：各試行の条件・応答、再現の初期 b・調整後の b・提示との差・調整時間、05 の「約8秒」との比較。
+function endScreen1C() {
+  const n = state.trialList.length;
+  const res = jsPsych.data.get().filterCustom(d => d.experiment === '1C' &&
+    (d.demo_screen === 'response' || d.demo_screen === 'reproduction')).last(n).values();
+  const disp = jsPsych.data.get().filter({ demo_screen: 'trial-display', experiment: '1C' }).last(n).values();
+  const rec = jsPsych.data.get().filter({ demo_screen: 'recog', experiment: '1C' }).last(state.recogList.length).values();
+  const f3 = (v) => (v === null || v === undefined) ? '-' : v.toFixed(3);
+  const sgn = (v) => (v >= 0 ? '+' : '') + v.toFixed(3);
+  const rows = res.map((r, i) => {
+    const isR = r.demo_screen === 'reproduction';
+    return `<tr><td>${r.trial_no}</td><td>${isR ? '再現' : '判断'}</td><td>${SCENES[r.scene].label}</td><td>${f3(r.b)}</td>
+      <td>${isR ? '-' : fmtResp(r)}</td><td>${isR ? f3(r.initial_b) : '-'}</td><td>${isR ? f3(r.adjusted_b) : '-'}</td>
+      <td>${isR ? sgn(r.adjusted_b - r.b) : '-'}</td><td>${isR ? (r.adjust_rt / 1000).toFixed(1) : (r.rt / 1000).toFixed(1)}</td>
+      <td>${isR ? r.key_presses : '-'}</td><td style="font-size:11px;">${phaseText(disp[i] && disp[i].phase_log)}</td></tr>`;
+  }).join('');
+  const rep = res.filter(r => r.demo_screen === 'reproduction');
+  const jud = res.filter(r => r.demo_screen === 'response');
+  const mean = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+  const adjSec = rep.map(r => r.adjust_rt / 1000);
+  const mAdj = mean(adjSec), maxAdj = adjSec.length ? Math.max(...adjSec) : NaN;
+  const mJud = mean(jud.map(r => r.rt / 1000));
+  // 05 §2 の内訳で、調整（と判断の応答）だけを実測に置き換えた 1C の本試行の時間（推定）。
+  const fixed = (CONFIG.fixationMs + CONFIG.sceneOnlyMs + CONFIG.dotSec * 1000 + CONFIG.blankMs + CONFIG.itiMs) / 1000;   // 5.2 秒
+  const est05 = 24 * (fixed + CONFIG.reproAssumedSec) + 18 * (fixed + 1.2);
+  const estYou = 24 * (fixed + mAdj) + 18 * (fixed + (isNaN(mJud) ? 1.2 : mJud));
+  const diffBy = (sc) => mean(rep.filter(r => r.scene === sc).map(r => r.adjusted_b - r.b));
+  const dLeaf = diffBy('leaf'), dFly = diffBy('fly');
+  const recRows = rec.map(r => `<tr><td>${r.recog_no}</td><td>${SCENES[r.scene].label}</td><td>${r.shown ? '出た' : '出なかった'}</td>
+      <td>${r.answered_seen ? '出た' : '出なかった'}</td><td>${r.correct ? '正' : '誤'}</td></tr>`).join('');
+  return `<div style="max-width:960px;margin:0 auto;text-align:left;">
+    <h3>1C 見えの変化：デモの6試行と再認テストが終わりました</h3>
+    <div style="font-size:15px;background:#e8f1ff;padding:8px;">
+      <b>再現の調整にかかった時間</b>（比較用の点が出てから Enter まで）：平均 <b>${isNaN(mAdj) ? '-' : mAdj.toFixed(1)} 秒</b>
+      （最大 ${isNaN(maxAdj) ? '-' : maxAdj.toFixed(1)} 秒、${rep.length} 試行）。改訂案 05 の見積もりは <b>約${CONFIG.reproAssumedSec} 秒</b>（05 §2、§5 の2）。<br>
+      判断の応答時間：平均 ${isNaN(mJud) ? '-' : mJud.toFixed(1)} 秒（05 の見積もりは約1.2 秒）。<br>
+      この値で 1C の本試行（再現24・判断18）を見積もると <b>約${(estYou / 60).toFixed(1)} 分</b>（05 の見積もり 約${(est05 / 60).toFixed(1)} 分。
+      固視・シーン・点・空白・試行間隔は 05 の値のまま。推定）。<br>
+      調整後の b − 提示した b（再現試行の平均）：落ち葉シーン（仮） ${isNaN(dLeaf) ? '-' : sgn(dLeaf)}、ハエシーン（仮） ${isNaN(dFly) ? '-' : sgn(dFly)}
+      （試行が少ないので、シーンの効果の目安にはならない）。</div>
+    <p style="font-size:14px;background:#fff4d6;padding:6px;">［仮置き］再現の b の水準（2/6・3/6）、判断の b の水準（2/6・3/6・4/6 から2つ）、矢印キー1回の変化量（0.02）、
+      ←が b を下げ →が上げる割り当て、初期 b（0〜1 から一様に無作為）、比較用の点を 3.3 秒ごとに新しい軌道でつなぐ作り方、課題名を応答画面に出す知らせ方、
+      1C の教示文は、01・05 に値や文がないので仮に決めた（README の表を参照）。</p>
+    <p style="font-size:13px;">本番の 1C は 再現24試行（2シーン × 境界付近の2 b × 6回）＋ 判断18試行（2シーン × 3 b × 3回）＋ 再認8問。デモは 再現4 ＋ 判断2 ＋ 再認4。</p>
+    <table style="font-size:12px;border-collapse:collapse;" border="1" cellpadding="3">
+      <tr><th>#</th><th>課題</th><th>シーン</th><th>提示した b</th><th>判断（確信）</th><th>再現の初期 b</th><th>調整後の b</th><th>差（調整後 − 提示）</th>
+        <th>調整・応答時間 s</th><th>矢印キーの回数</th><th>各段階の実測 ms</th></tr>${rows}</table>
+    <p style="font-size:13px;margin-top:10px;">背景の再認テスト</p>
+    <table style="font-size:12px;border-collapse:collapse;" border="1" cellpadding="3">
+      <tr><th>#</th><th>背景</th><th>実際</th><th>応答</th><th>正誤</th></tr>${recRows}</table></div>`;
+}
 function endScreenSingle() {
   const last = jsPsych.data.get().filter({ demo_screen: 'response' }).last(1).values()[0] || {};
   const disp = jsPsych.data.get().filter({ demo_screen: 'trial-display' }).last(1).values()[0] || {};
@@ -423,7 +628,7 @@ function endScreenSingle() {
 }
 const endScreen = {
   type: jsPsychHtmlButtonResponse,
-  stimulus: () => state.exp === '1A' ? endScreen1A() : endScreenSingle(),
+  stimulus: () => state.exp === '1A' ? endScreen1A() : state.exp === '1C' ? endScreen1C() : endScreenSingle(),
   choices: ['別の実験を選ぶ', '終わる'],
   data: { demo_screen: 'end' },
 };
@@ -432,7 +637,7 @@ const loop = {
   timeline: [selectScreen, instructions, {
     timeline: [fullscreen],
     conditional_function: () => !document.fullscreenElement,
-  }, trialsBlock1A, singleTrialBlock, recogBlock, endScreen],
+  }, trialsBlockList, singleTrialBlock, recogBlock, endScreen],
   loop_function: (data) => data.filter({ demo_screen: 'end' }).last(1).values()[0].response === 0,
 };
 
