@@ -739,7 +739,7 @@ function closeTrial(extra) {
 }
 
 const cueHtml = (name) => (state.exp === '1C' || state.exp === '1C′') ? `<p style="font-size:24px;font-weight:bold;">課題：${name}</p>` : '';
-// シーンのみ（背景のみ）の試行も、判断と同じ問いと同じ2キー（DEMO_ASSUMPTION(scene-only-question)。第3節 H で未定）。
+// シーンのみ（背景のみ）の試行も、判断と同じ問いと同じ2キー（DEMO_ASSUMPTION(scene-only-question)。2026-12-15 に第3節 H で決定）。
 const response = {
   type: jsPsychHtmlKeyboardResponse,
   stimulus: () => `${cueHtml('判断')}<p style="font-size:20px;">点は生きているように見えましたか。</p><table style="margin:0 auto;">${keyTable()}</table>`,
@@ -1054,8 +1054,8 @@ function endScreen1A() {
       応答時間の平均 ${f1(rt)} 秒（見積もりは約1.2 秒）。この値で本番の本試行（70試行）を見積もると <b>約${isNaN(rt) ? '-' : (est(rt) / 60).toFixed(1)} 分</b>
       （応答を 1.2 秒とした同じ計算では 約${(est(CONFIG.respAssumedSec) / 60).toFixed(1)} 分。推定）。
       ${isN ? '1A-N は 1A で移動が見られたときだけ、1A の後に別の参加者で行う（3.2.2節）。背景のみの試行は、1A のシーンのみの試行の比べる相手として集団の水準で使う。' : ''}</div>
-    <p style="font-size:13px;background:#fff4d6;padding:6px;">［仮置き］${isN ? '背景のみ' : 'シーンのみ'}の試行で何を尋ねるか、点が出ないことを教示で知らせるかは未定（FINAL_PROPOSAL.md 第3節 H）。
-      デモは判断と同じ問い・同じ2キーにし、教示で知らせた。b の水準（1/6・3/6・5/6）、両端の b（0・1）、背景の画像は仮置き。</p>
+    <p style="font-size:13px;background:#fff4d6;padding:6px;">${isN ? '背景のみ' : 'シーンのみ'}の試行は判断と同じ問い・同じ2キーで答え、点が出ないことは教示で知らせる（2026-12-15 に決定。FINAL_PROPOSAL.md 第3節 H）。
+      ［仮置き］b の水準（1/6・3/6・5/6）、両端の b（0・1）、背景の画像は仮置き。</p>
     ${commonTail(recs)}</div>`;
 }
 function endScreen1B() {
@@ -1077,7 +1077,7 @@ function endScreen1B() {
       この応答時間で本番の本試行（3.3 秒 40 ＋ 両端8、1.5 秒 40）を見積もると <b>約${isNaN(rt) ? '-' : (est(rt) / 60).toFixed(1)} 分</b>
       （応答を 1.2 秒とした同じ計算では 約${(est(CONFIG.respAssumedSec) / 60).toFixed(1)} 分。推定）。</div>
     <p style="font-size:13px;background:#fff4d6;padding:6px;">1B は副次・条件付き（P-005、3.2.3節）。予備A1 の JND の比と検出力シミュレーションで、行うかを決める。
-      ［仮置き］b の水準（2/6・4/6）、3.3 秒と 1.5 秒を同じ並びで混ぜること（ブロックに分けるかは第3節 H で未定）、教示の「点が動く時間は…」の一文。</p>
+      ［仮置き］b の水準（2/6・4/6）。3.3 秒と 1.5 秒を同じ並びで混ぜること・教示の「点が動く時間は…」の一文は 2026-12-15 に決定（第3節 H）。</p>
     ${commonTail(recs)}</div>`;
 }
 function endScreen1C() {
