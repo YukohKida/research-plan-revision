@@ -65,6 +65,7 @@ const CONFIG = {
   reproDecideKey: 'Enter',
   reproTimeLimitSec: 20,    // P-007
   p007MedianMaxSec: 16, p007TimeoutMaxRate: 0.10, p007SlopeMin: 0.5,
+  limitMin: 12, commonMin: 4.0, reproMaxReps: 5,   // 3.2.4節の決定（2026-12-15）で回数を計算するための値
   compStdBIndex: 3, compLevelsIndex: [1, 2, 3, 4, 5], compDemoBcIndex: [2, 4], compRespAssumedSec: 1.2,
   // P-013（3.0節「オンライン特有の統制」）。数値はどれも仮置き（予備A1 の後に研究者が確定）。
   p013MaxEvents: 3,         // 全画面の離脱とタブを隠した回数の合計が3回を超えたら除外
@@ -1094,20 +1095,26 @@ function endScreen1C() {
   const exDiff = exLo && exHi ? exHi.adjusted_b - exLo.adjusted_b : NaN;
   const judT = isNaN(rtMean(jud)) ? CONFIG.respAssumedSec : rtMean(jud);
   const fixed = fixedOf(CONFIG.dotSec);
-  // 3.2.4節の表（P-007）。DEMO_ASSUMPTION(p007-rows)：約12 秒の行を 8 < T ≦ 12、約16 秒の行を 12 < T ≦ 16 に当てる。
+  // 3.2.4節の決定（2026-12-15）：再現の回数は、T から「1回の実験が12分に収まる最多」を計算で決める
+  // （境界付近の2 b × 2シーンの繰り返しは最大5回、両端の b の再現2試行はどの場合も入れる）。T が16秒を超えたら関門の (a) に届かない。
+  // DEMO_ASSUMPTION(p007-plan)：共通部分と聞き取りを約4.0分、判断22試行の応答を1.2秒とする（WORKING_DRAFT 3.2.4節の計算と同じ。本番は予備実験の実測で計算し直す）。
   let plan;
   if (isNaN(T)) plan = null;
-  else if (T <= 8) plan = { nRepro: 24, note: '2シーン × 境界付近の2 b × 6回 = 24（両端の b の再現を入れるかは第3節 C で未定）' };
-  else if (T <= 12) plan = { nRepro: 18, note: '2シーン × 2 b × 4回 = 16 ＋ 両端の b の再現 2 = 18' };
-  else if (T <= 16) plan = { nRepro: 14, note: '2シーン × 2 b × 3回 = 12 ＋ 両端の b の再現 2 = 14' };
-  else plan = { nRepro: null, note: '1C を二つ（1C-1・1C-2）に分けるか、1C′ に切り替える' };
+  else if (T > CONFIG.p007MedianMaxSec) plan = { nRepro: null, note: '関門の (a) に届かない：1C を二つ（1C-1・1C-2）に分けるか、1C′ に切り替える' };
+  else {
+    const avail = CONFIG.limitMin * 60 - CONFIG.commonMin * 60 - 22 * (fixed + CONFIG.respAssumedSec);
+    const k = Math.min(CONFIG.reproMaxReps, Math.floor((avail / (fixed + T) - 2) / 4));
+    plan = k >= 1
+      ? { nRepro: 4 * k + 2, note: `2シーン × 2 b × ${k}回 = ${4 * k} ＋ 両端の b の再現 2 = ${4 * k + 2}` }
+      : { nRepro: null, note: '12分に収まらない：1C を分けるか、1C′ に切り替える' };
+  }
   const est = plan && plan.nRepro ? plan.nRepro * (fixed + T) + 22 * (fixed + judT) : NaN;   // 判断18 ＋ 両端の判断4
   const mark = (ok) => ok === null || isNaN(ok) ? '-' : ok ? '基準内' : '<b style="color:#b00;">基準外</b>';
   const diffBy = (sc) => mean(repMain.filter(r => r.scene === sc).map(r => r.adjusted_b - r.b));
   return `<div style="max-width:980px;margin:0 auto;text-align:left;">
     <h3>${EXPERIMENTS['1C'].title}：デモの${recs.length}試行と再認テスト・聞き取りが終わりました</h3>
     <div style="font-size:14px;background:#e8f1ff;padding:8px;">
-      ${keyMapText()}。<b>P-007 の基準と、このデモでの実測</b>（基準の数値は仮置き。デモは数試行なので目安にしかならない）
+      ${keyMapText()}。<b>P-007 の基準と、このデモでの実測</b>（基準の数値は 2026-12-15 に決定。デモは数試行なので目安にしかならない）
       <table style="font-size:13px;border-collapse:collapse;margin-top:4px;" border="1" cellpadding="3">
         <tr><th>項目</th><th>基準</th><th>このデモの実測</th><th></th></tr>
         <tr><td>調整時間の中央値 T</td><td>${CONFIG.p007MedianMaxSec} 秒以下</td><td>${f1(T)} 秒（最大 ${f1(maxAdj)} 秒、${rep.length} 試行）</td><td>${mark(isNaN(T) ? NaN : T <= CONFIG.p007MedianMaxSec)}</td></tr>
@@ -1115,9 +1122,9 @@ function endScreen1C() {
         <tr><td>「調整した b 〜 実際の b」の傾き</td><td>${CONFIG.p007SlopeMin} 以上</td><td>${f3(slope)}（参考）</td><td>${mark(isNaN(slope) ? NaN : slope >= CONFIG.p007SlopeMin)}</td></tr>
         <tr><td>両端の b の再現</td><td>差の下限は予備A2 で決める</td><td>b = 0 → ${exLo ? f3(exLo.adjusted_b) : '-'}、b = 1 → ${exHi ? f3(exHi.adjusted_b) : '-'}、差 ${sgn(exDiff)}</td><td>-</td></tr>
       </table>
-      3.2.4節の表に T = ${f1(T)} 秒を当てると：<b>${plan ? plan.note : '-'}</b>。判断18 ＋ 両端の判断4（応答 ${f1(judT)} 秒）と合わせた本試行は
-      <b>約${isNaN(est) ? '-' : (est / 60).toFixed(1)} 分</b>（推定）。調整後の b − 提示した b（両端を除く平均）：${sceneName('leaf')} ${sgn(diffBy('leaf'))}、${sceneName('fly')} ${sgn(diffBy('fly'))}。</div>
-    <p style="font-size:13px;background:#fff4d6;padding:6px;">［仮置き］再現の b（2/6・3/6）、判断の b、矢印キー1回の変化量（0.02）、初期 b、比較用の点のつなぎ方、課題名の知らせ方、表の T の区切り方（README の表）。</p>
+      3.2.4節の決め方（12分に収まる最多、両端の再現2を必ず入れる）に T = ${f1(T)} 秒を当てると：<b>${plan ? plan.note : '-'}</b>。判断18 ＋ 両端の判断4（応答 ${f1(judT)} 秒）と合わせた本試行は
+      <b>約${isNaN(est) ? '-' : (est / 60).toFixed(1)} 分</b>、共通部分と聞き取り（約${CONFIG.commonMin.toFixed(1)} 分）を足すと <b>約${isNaN(est) ? '-' : (est / 60 + CONFIG.commonMin).toFixed(1)} 分</b>（推定）。調整後の b − 提示した b（両端を除く平均）：${sceneName('leaf')} ${sgn(diffBy('leaf'))}、${sceneName('fly')} ${sgn(diffBy('fly'))}。</div>
+    <p style="font-size:13px;background:#fff4d6;padding:6px;">［仮置き］再現の b（2/6・3/6）、判断の b、矢印キー1回の変化量（0.02）、初期 b、比較用の点のつなぎ方、課題名の知らせ方、共通部分と聞き取りの時間（約4.0分）。</p>
     ${commonTail(recs)}</div>`;
 }
 function endScreen1Cp() {
