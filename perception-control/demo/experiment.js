@@ -61,8 +61,8 @@ const CONFIG = {
   demo1B_bIndex: [2, 4],
   demo1D_bIndex: [2, 4],
   reproAssumedSec: 8,
-  reproStep: 0.02,
-  reproDecideKey: 'Enter',
+  reproStep: 0.02,          // 調整バーの1目盛り（0〜1 を50段階。2026-12-15 に矢印キーから調整バーに変更）
+  reproDecideKey: 'Enter',  // 「決める」ボタンのほか、Enter でも決められる
   reproTimeLimitSec: 20,    // P-007
   p007MedianMaxSec: 16, p007TimeoutMaxRate: 0.10, p007SlopeMin: 0.5,
   limitMin: 12, commonMin: 4.0, reproMaxReps: 5,   // 3.2.4節の決定（2026-12-15）で回数を計算するための値
@@ -193,9 +193,10 @@ function drawFixation(ctx, w, h) {
   ctx.moveTo(w / 2, h / 2 - r); ctx.lineTo(w / 2, h / 2 + r);
   ctx.stroke();
 }
+// 点の色は黒（2026-12-15 利用者の決定。原典は黒い背景に白い点だが、本実験はシーンと灰色の背景の上に出す）。
 function drawDot(ctx, w, h, x, y) {
   const d = Math.max(2, CONFIG.dotSizeDeg * CONFIG.pxPerDeg);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = '#000';
   ctx.beginPath();
   ctx.arc(w / 2 + x, h / 2 + y, d / 2, 0, 2 * Math.PI);
   ctx.fill();
@@ -314,8 +315,12 @@ class ReproductionPlugin {
     const [w, h] = canvasSize();
     this.prevBg = document.body.style.background;
     document.body.style.background = CONFIG.grayBg;
+    // 調整バー（2026-12-15 利用者の決定）：目盛りや両端の言葉は出さない。左が b = 0、右が b = 1。
     display_element.innerHTML = `<canvas id="repro-canvas" width="${w}" height="${h}" style="display:block;margin:0 auto;"></canvas>
-      <div style="color:#000;font-size:18px;margin-top:10px;">${trial.prompt}</div>`;
+      <div style="color:#000;font-size:18px;margin-top:10px;">${trial.prompt}</div>
+      <div style="margin-top:12px;"><input id="repro-slider" type="range" min="0" max="1" step="${CONFIG.reproStep}"
+        style="width:${Math.round(w * 0.6)}px;"></div>
+      <button id="repro-decide" class="jspsych-btn" style="margin-top:12px;">決める</button>`;
     const ctx = display_element.querySelector('#repro-canvas').getContext('2d');
     const info = trial.setup();
     const margin = 8;
@@ -324,10 +329,12 @@ class ReproductionPlugin {
     const genSame = (beta, seed) => S.generateTrajectory({ beta, model: 'vector', durationSec: CONFIG.dotSec,
       fps: CONFIG.fps, pxPerDeg: CONFIG.pxPerDeg, seed });
     let b = clampB(info.initial_b);
+    const slider = display_element.querySelector('#repro-slider');
+    slider.value = String(b);
     let clip = newClip(b);
     let seed = clip.seed, traj = clip.traj;
     let off = { x: 0, y: 0 };
-    let clipStart = null, onset = null, i = 0, clips = 0, presses = 0, done = false;
+    let clipStart = null, onset = null, i = 0, clips = 0, changes = 0, done = false;
     const path = [{ t_ms: 0, b }];
     const clampOff = (tr, o) => {
       let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity;
@@ -344,30 +351,31 @@ class ReproductionPlugin {
       done = true;
       const rt = performance.now() - onset;
       document.removeEventListener('keydown', onKey);
+      slider.removeEventListener('input', onSlide);
       display_element.innerHTML = '';
       document.body.style.background = this.prevBg;
-      this.jsPsych.finishTrial({ ...info, adjusted_b: b, adjust_rt: rt, key_presses: presses,
+      this.jsPsych.finishTrial({ ...info, adjusted_b: b, adjust_rt: rt, slider_changes: changes,
                                  clips_shown: clips, b_path: path, timed_out: timedOut,
                                  time_limit_sec: CONFIG.reproTimeLimitSec, repro_regen_total: regenTotal });
     };
+    const onSlide = () => {
+      if (done || onset === null) { slider.value = String(b); return; }
+      const nb = clampB(parseFloat(slider.value));
+      if (nb === b) return;
+      changes += 1;
+      const px = traj.x[i] + off.x, py = traj.y[i] + off.y;
+      const nt = genSame(nb, seed);
+      off = clampOff(nt, { x: px - nt.x[i], y: py - nt.y[i] });
+      traj = nt; b = nb;
+      path.push({ t_ms: Math.round(performance.now() - onset), b });
+    };
     const onKey = (e) => {
       if (done || onset === null) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        const nb = clampB(b + (e.key === 'ArrowRight' ? 1 : -1) * CONFIG.reproStep);
-        presses += 1;
-        if (nb === b) return;
-        const px = traj.x[i] + off.x, py = traj.y[i] + off.y;
-        const nt = genSame(nb, seed);
-        off = clampOff(nt, { x: px - nt.x[i], y: py - nt.y[i] });
-        traj = nt; b = nb;
-        path.push({ t_ms: Math.round(performance.now() - onset), b });
-      } else if (e.key === CONFIG.reproDecideKey) {
-        e.preventDefault();
-        finish(false);
-      }
+      if (e.key === CONFIG.reproDecideKey) { e.preventDefault(); finish(false); }
     };
+    slider.addEventListener('input', onSlide);
     document.addEventListener('keydown', onKey);
+    display_element.querySelector('#repro-decide').addEventListener('click', () => { if (onset !== null) finish(false); });
     const step = (now) => {
       if (done) return;
       if (clipStart === null) { clipStart = now; clips = 1; if (onset === null) onset = now; }
@@ -393,7 +401,7 @@ ReproductionPlugin.info = {
   },
   data: {
     adjusted_b: { type: ParameterType.FLOAT }, adjust_rt: { type: ParameterType.FLOAT },
-    key_presses: { type: ParameterType.INT }, clips_shown: { type: ParameterType.INT },
+    slider_changes: { type: ParameterType.INT }, clips_shown: { type: ParameterType.INT },
     b_path: { type: ParameterType.COMPLEX }, timed_out: { type: ParameterType.BOOL },
   },
 };
@@ -597,7 +605,7 @@ const instructions1C = () => `
       <p>点が消えた後に、次の<b>2つの課題のどちらか</b>が出ます。どちらになるかは、点が消えてから知らせます。</p>
       <p><b>課題「判断」</b>：点が生きているように見えたかどうかを、次の2つのキーのどちらかで答えます。</p>
       <table style="margin:0 auto;">${keyTable()}</table>
-      <p><b>課題「再現」</b>：灰色の画面で、別の点が動き続けます。左右の矢印キー（← →）でこの点の動き方を変えて、さきほど見た点と同じ動きに見えるようにしてください。キーを押し続けると、続けて変わります。同じに見えたら Enter キーで決めます。決めるまでの時間には上限があり、上限を過ぎると、そのときの動きで決まります。</p>`;
+      <p><b>課題「再現」</b>：灰色の画面で、別の点が動き続けます。画面の下の調整バーを動かしてこの点の動き方を変えて、さきほど見た点と同じ動きに見えるようにしてください。同じに見えたら「決める」を押します。決めるまでの時間には上限があり、上限を過ぎると、そのときの動きで決まります。</p>`;
 const instructions1Cp = () => `
       <p>点が消えた後に、次の<b>2つの課題のどちらか</b>が出ます。どちらになるかは、点が消えてから知らせます。</p>
       <p><b>課題「判断」</b>：点が生きているように見えたかどうかを、次の2つのキーのどちらかで答えます。</p>
@@ -605,14 +613,14 @@ const instructions1Cp = () => `
       <p><b>課題「比較」</b>：灰色の画面で、別の点がしばらく動きます。その点の動きが、さきほど見た点と比べて<b>ゆったり</b>していたか、<b>せわしない</b>かを、
       <b>F</b>（ゆったり）か <b>J</b>（せわしない）で答えます。</p>`;
 // DEMO_ASSUMPTION(1D-instruction)：背景が点の後に出る試行があること、点の直後にちらつく模様が出ることを先に伝える。
-const lead1D = () => `<p>画面の中央に十字が出たら、十字を見てください。続いて白い点がしばらく動きます。</p>
+const lead1D = () => `<p>画面の中央に十字が出たら、十字を見てください。続いて黒い点がしばらく動きます。</p>
       <p>背景の写真は、<b>点より先に出て、その上で点が動く</b>ときと、<b>点が模様の背景の上で動いて消えた後に出る</b>ときがあります。
       点が消えた直後には、ちらつく模様が一瞬出ます。どちらの場合も、画面が灰色になってから答えます。</p>`;
 const instructions = {
   type: jsPsychHtmlKeyboardResponse,
   stimulus: () => `<div style="max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
       <h3 style="text-align:center;">説明（短縮版）</h3>
-      ${state.exp === '1D' ? lead1D() : `<p>画面の中央に十字が出たら、十字を見てください。続いて背景の${state.exp === '1A-N' ? '画像' : '写真'}が出て、その上で白い点がしばらく動きます。</p>`}
+      ${state.exp === '1D' ? lead1D() : `<p>画面の中央に十字が出たら、十字を見てください。続いて背景の${state.exp === '1A-N' ? '画像' : '写真'}が出て、その上で黒い点がしばらく動きます。</p>`}
       ${state.exp === '1B' ? '<p>点が動く時間は、試行によって長いときと短いときがあります。</p>' : ''}
       ${state.exp === '1C' ? instructions1C() : state.exp === '1C′' ? instructions1Cp() : judgeText()}
       ${state.exp === '1A' || state.exp === '1A-N' ? '<p>点が出ないこともあります。そのときも、同じ2つのキーのどちらかで答えてください。</p>' : ''}
@@ -794,13 +802,13 @@ const comparisonNode = { timeline: [comparisonDisplay, comparisonResponse],
 
 const reproduction = {
   type: ReproductionPlugin,
-  prompt: () => `${cueHtml('再現')}<p>さきほど見た点と同じ動きになるように、← → キーでこの点の動き方を変えてください。同じに見えたら Enter キーで決めます。</p>`,
+  prompt: () => `${cueHtml('再現')}<p>さきほど見た点と同じ動きになるように、調整バーでこの点の動き方を変えてください。同じに見えたら「決める」を押します。</p>`,
   setup: () => ({ initial_b: current.initial_b, trial_type: current.trial_type, trial_no: current.trial_no,
                   scene: current.scene, image: current.image, b: current.b, seed: current.seed, experiment: state.exp,
                   extreme: !!current.extreme, demo_screen: 'reproduction' }),
   on_finish: (data) => {
     closeTrial({ adjusted_b: data.adjusted_b, adjust_rt: data.adjust_rt, timed_out: data.timed_out,
-                 key_presses: data.key_presses, repro_regen_total: data.repro_regen_total });
+                 slider_changes: data.slider_changes, repro_regen_total: data.repro_regen_total });
   },
 };
 const reproductionNode = { timeline: [reproduction], conditional_function: () => current.trial_type === 'reproduction' };
@@ -1124,7 +1132,7 @@ function endScreen1C() {
       </table>
       3.2.4節の決め方（12分に収まる最多、両端の再現2を必ず入れる）に T = ${f1(T)} 秒を当てると：<b>${plan ? plan.note : '-'}</b>。判断18 ＋ 両端の判断4（応答 ${f1(judT)} 秒）と合わせた本試行は
       <b>約${isNaN(est) ? '-' : (est / 60).toFixed(1)} 分</b>、共通部分と聞き取り（約${CONFIG.commonMin.toFixed(1)} 分）を足すと <b>約${isNaN(est) ? '-' : (est / 60 + CONFIG.commonMin).toFixed(1)} 分</b>（推定）。調整後の b − 提示した b（両端を除く平均）：${sceneName('leaf')} ${sgn(diffBy('leaf'))}、${sceneName('fly')} ${sgn(diffBy('fly'))}。</div>
-    <p style="font-size:13px;background:#fff4d6;padding:6px;">［仮置き］再現の b（2/6・3/6）、判断の b、矢印キー1回の変化量（0.02）、初期 b、比較用の点のつなぎ方、課題名の知らせ方、共通部分と聞き取りの時間（約4.0分）。</p>
+    <p style="font-size:13px;background:#fff4d6;padding:6px;">［仮置き］再現の b（2/6・3/6）、判断の b、共通部分と聞き取りの時間（約4.0分）。調整バー（1目盛り 0.02）と黒い点は 2026-12-15 に決定、初期 b・比較用の点のつなぎ方・課題名の知らせ方は第3節 H で決定。</p>
     ${commonTail(recs)}</div>`;
 }
 function endScreen1Cp() {
