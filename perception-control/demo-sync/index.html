@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同期ドットと探索の観察用デモ</title>
+<meta name="claude:search" content="知覚心理学の観察用デモ。中央の黒い点（ハエらしさ b で動きが変わる点）のまわりに、同じ動きをする灰色の点を0個から24個まで足し、同期・非同期・時間ずれ・回転を切り替えて見比べる。もう一つのタブでは、落ち葉らしい点の中からハエらしい点を探す視覚探索を試せる。灰色の画面に点が動くだけの簡素な実験刺激。">
+<style>
+  :root { --bg:#f4f4f2; --panel:#ffffff; --ink:#1d1d1b; --muted:#6b6b66; --line:#dcdcd6; --accent:#2f5d8a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 20px 0; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 10px; }
+  .tabs { display:flex; gap:6px; padding:0 20px; }
+  .tabs button { border:1px solid var(--line); border-bottom:none; background:#e9e9e4; padding:8px 14px; border-radius:8px 8px 0 0; cursor:pointer; font-size:14px; color:var(--ink); }
+  .tabs button.on { background:var(--panel); font-weight:600; }
+  main { display:flex; gap:16px; padding:0 20px 20px; align-items:flex-start; flex-wrap:wrap; }
+  .stage { background:var(--panel); border:1px solid var(--line); border-radius:0 10px 10px 10px; padding:12px; }
+  canvas { display:block; border-radius:6px; }
+  .side { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; width:340px; font-size:13px; }
+  .side h2 { font-size:14px; margin:6px 0 8px; }
+  .row { margin:8px 0; }
+  .row label { display:block; color:var(--muted); margin-bottom:3px; }
+  .row input[type=range] { width:100%; }
+  .val { float:right; color:var(--ink); font-variant-numeric: tabular-nums; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; }
+  .seg button { border:1px solid var(--line); background:#f3f3ef; border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer; color:var(--ink); }
+  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .btns button { border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:6px; padding:7px 10px; font-size:13px; cursor:pointer; }
+  .btns button.ghost { background:#fff; color:var(--accent); }
+  .info { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.6; }
+  .info b { color:var(--ink); font-weight:600; }
+  .note { font-size:12px; color:var(--muted); line-height:1.6; }
+  table.tally { border-collapse:collapse; width:100%; font-size:12px; margin-top:6px; }
+  table.tally th, table.tally td { border-bottom:1px solid var(--line); padding:3px 4px; text-align:right; }
+  table.tally th:first-child, table.tally td:first-child { text-align:left; }
+  .hidden { display:none; }
+  kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:11px; background:#fafaf7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>同期ドットと探索の観察用デモ</h1>
+  <p class="sub">点の動きは Schultz &amp; Bülthoff (2013) の b（0＝落ち葉、1＝ハエ）。同期の操作は Takahashi &amp; Watanabe (2015) にならう。観察用で、データは保存しない。</p>
+</header>
+<div class="tabs">
+  <button id="tabSync" class="on">同期のデモ</button>
+  <button id="tabSearch">探索のデモ</button>
+</div>
+<main>
+  <div class="stage"><canvas id="cv"></canvas><div id="msg" class="note" style="margin-top:6px"></div></div>
+
+  <!-- 同期のデモ -->
+  <div class="side" id="sideSync">
+    <h2>ターゲット（黒）と周りの点（灰）</h2>
+    <div class="row"><label>b（ターゲットと周りの点で共通）<span class="val" id="vB"></span></label><input id="b" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+    <div class="row"><label>周りの点の数<span class="val" id="vN"></span></label><input id="n" type="range" min="0" max="24" step="1" value="8">
+      <div class="seg" id="nPresets"></div>
+      <div class="note">高橋・渡邊の実験4は動く点が全部で1・4・9・16・25個（周りは0・3・8・15・24個）。</div></div>
+    <div class="row"><label>周りの点の動き</label>
+      <div class="seg" id="mode">
+        <button data-v="sync" class="on">同期（同じ動き）</button>
+        <button data-v="indep">非同期（同じ b で別の動き）</button>
+        <button data-v="lag">時間をずらした同期</button>
+        <button data-v="rot">回転させた同期</button>
+      </div></div>
+    <div class="row" id="lagRow"><label>時間のずれ（周りが遅れる）<span class="val" id="vLag"></span></label><input id="lag" type="range" min="0" max="500" step="50" value="100"></div>
+    <div class="row"><label>提示時間<span class="val" id="vDur"></span></label><input id="dur" type="range" min="1" max="5" step="0.1" value="3.3">
+      <div class="seg" id="durPresets"><button data-v="3.0">3.0 秒（高橋・渡邊）</button><button data-v="3.3">3.3 秒（Schultz）</button></div></div>
+    <div class="row"><label><input id="loop" type="checkbox"> 繰り返し再生する（毎回新しい軌道）</label></div>
+    <div class="btns">
+      <button id="play">新しい軌道で再生 <kbd>Space</kbd></button>
+      <button id="replay" class="ghost">同じ軌道で再生 <kbd>R</kbd></button>
+      <button id="swap" class="ghost">同期⇄非同期を入れ替えて同じ軌道で <kbd>S</kbd></button>
+    </div>
+    <details style="margin-top:10px"><summary>見た目と配置</summary>
+      <div class="row"><label>軌道の縮小率（速さも同じ割合で遅くなる）<span class="val" id="vScale"></span></label><input id="scale" type="range" min="0.15" max="1" step="0.05" value="0.35"></div>
+      <div class="row"><label>格子（中央がターゲット）<span class="val" id="vGrid"></span></label><input id="grid" type="range" min="3" max="7" step="2" value="5"></div>
+      <div class="row"><label>表示領域の一辺（度）<span class="val" id="vArea"></span></label><input id="area" type="range" min="10" max="24" step="0.5" value="16"></div>
+      <div class="row"><label>点の直径（度）<span class="val" id="vDot"></span></label><input id="dot" type="range" min="0.1" max="1" step="0.05" value="0.3"></div>
+      <div class="row"><label>1度あたりの画素<span class="val" id="vPx"></span></label><input id="px" type="range" min="15" max="60" step="1" value="35"></div>
+      <div class="row"><label>周りの点の色</label><div class="seg" id="compColor"><button data-v="#7a7a7a" class="on">灰</button><button data-v="#ffffff">白</button><button data-v="#000000">黒（ターゲットと同じ）</button></div></div>
+      <div class="row"><label>ターゲットの色</label><div class="seg" id="tgtColor"><button data-v="#000000" class="on">黒</button><button data-v="#d62728">赤（高橋・渡邊）</button></div></div>
+      <div class="row"><label>背景</label><div class="seg" id="bgColor"><button data-v="#c9c9c9" class="on">明るい灰</button><button data-v="#1c2a4a">暗い青（高橋・渡邊）</button></div></div>
+      <div class="row"><label><input id="showGrid" type="checkbox"> 格子の線を見せる（説明用）</label></div>
+    </details>
+    <div class="info" id="infoSync"></div>
+  </div>
+
+  <!-- 探索のデモ -->
+  <div class="side hidden" id="sideSearch">
+    <h2>違う動きの点が1つあるか</h2>
+    <div class="row"><label>組み合わせ</label>
+      <div class="seg" id="pair"><button data-v="fly" class="on">ハエ in 落ち葉群</button><button data-v="leaf">落ち葉 in ハエ群</button></div></div>
+    <div class="row"><label>ハエ側の b<span class="val" id="vBFly"></span></label><input id="bFly" type="range" min="0" max="1" step="0.05" value="1"></div>
+    <div class="row"><label>落ち葉側の b<span class="val" id="vBLeaf"></span></label><input id="bLeaf" type="range" min="0" max="1" step="0.05" value="0"></div>
+    <div class="row"><label>点の数（セットサイズ）</label><div class="seg" id="setSize"><button data-v="4">4</button><button data-v="8" class="on">8</button><button data-v="12">12</button><button data-v="16">16</button></div></div>
+    <div class="row"><label><input id="invert" type="checkbox"> 上下を反転する（運動の性質はそのまま、重力との関係だけ変わる対照）</label></div>
+    <div class="note">提示時間・縮小率・格子・点の大きさは「同期のデモ」の設定を使う。点はすべて黒。</div>
+    <div class="btns"><button id="startSearch">試行を始める <kbd>Space</kbd></button></div>
+    <div class="note" style="margin-top:8px">点が動いている間でも答えられる。<kbd>F</kbd>＝ある、<kbd>J</kbd>＝ない。答えた後、違う点の位置を赤い円で示す。半分の試行には違う点がない。</div>
+    <table class="tally" id="tally"></table>
+    <div class="btns"><button id="resetTally" class="ghost">集計を消す</button></div>
+    <div class="info" id="infoSearch"></div>
+  </div>
+</main>
+
+<script src="../demo/stimulus.js"></script>
+<script src="sync-demo.js"></script>
+</body>
+</html>
