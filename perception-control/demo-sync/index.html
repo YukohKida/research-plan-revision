@@ -69,6 +69,7 @@
     <div class="row" id="lagRow"><label>時間のずれ（周りが遅れる）<span class="val" id="vLag"></span></label><input id="lag" type="range" min="0" max="500" step="50" value="100"></div>
     <div class="row"><label>提示時間<span class="val" id="vDur"></span></label><input id="dur" type="range" min="1" max="5" step="0.1" value="3.3">
       <div class="seg" id="durPresets"><button data-v="3.0">3.0 秒（高橋・渡邊）</button><button data-v="3.3">3.3 秒（Schultz）</button></div></div>
+    <div class="row"><label><input id="jitter" type="checkbox" checked> 周りの点の位置をマス目からずらす（既定。Takahashi &amp; Watanabe, 2016 の misaligned）</label></div>
     <div class="row"><label><input id="loop" type="checkbox"> 繰り返し再生する（毎回新しい軌道）</label></div>
     <div class="btns">
       <button id="play">新しい軌道で再生 <kbd>Space</kbd></button>

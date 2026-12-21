@@ -9,6 +9,10 @@
 //   同期では、周りの点が同じ軌道をずれの分だけ前から（遅れて）たどる。どの条件でもターゲットの動きは同じになる。
 // DEMO_ASSUMPTION(rot): 回転させた同期は高橋・渡邊 (2015) の semisynchronous にならい、周りの点ごとに 0・90・180・270 度の
 //   どれかで回した同じ軌道を使う。
+// DEMO_ASSUMPTION(jitter): 「位置をずらす」（既定オン、P-021）では、周りの点ごとにマスの中心から縦横を無作為にずらす。
+//   Takahashi & Watanabe (2016, KST) の misaligned synchronous にならい、同じ軌道でも点の並びがマス目にそろわないようにする。
+//   ずらす幅は、その点の軌道（縮めた後）と点の直径がマスからはみ出さない範囲で、縦横それぞれ一様乱数で決める。
+//   隣の点と重ならないが、軌道が大きいほどずらせる幅は小さくなる。ずらし方は試行ごとに決め、R と S では同じものを使う。
 (function () {
 'use strict';
 const S = window.Schultz2013;
@@ -21,7 +25,7 @@ let ready = false;   // 初期化が終わるまで描画しない
 const P = {
   b: 0.5, n: 8, mode: 'sync', lagMs: 100, dur: 3.3, loop: false,
   scale: 0.35, grid: 5, area: 16, dot: 0.3, px: 35,
-  compColor: '#7a7a7a', tgtColor: '#000000', bg: '#c9c9c9', showGrid: false,
+  compColor: '#7a7a7a', tgtColor: '#000000', bg: '#c9c9c9', showGrid: false, jitter: true,
   // 探索
   pair: 'fly', bFly: 1, bLeaf: 0, setSize: 8, invert: false,
 };
@@ -59,6 +63,7 @@ bindSeg('pair', 'pair', String);
 bindSeg('setSize', 'setSize', (v) => parseInt(v, 10));
 $('loop').addEventListener('change', (e) => { P.loop = e.target.checked; });
 $('showGrid').addEventListener('change', (e) => { P.showGrid = e.target.checked; });
+$('jitter').addEventListener('change', (e) => { P.jitter = e.target.checked; });
 $('invert').addEventListener('change', (e) => { P.invert = e.target.checked; });
 
 // 数のプリセット（高橋・渡邊の周りの点の数）
@@ -126,12 +131,13 @@ function fitTrajectory(beta, durSec) {
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---- 同期のデモ --------------------------------------------------------------------
-let trial = null;   // { b, dur, target, cells, rots, indep, n, scale, grid, area }
+let trial = null;   // { b, dur, target, cells, rots, jit, indep, n, scale, grid, area }
 function newSyncTrial() {
   const dur = P.dur;
   const tgt = fitTrajectory(P.b, dur + LAG_MAX_SEC);
   const others = shuffle([...Array(P.grid * P.grid).keys()].filter(i => i !== centerIdx()));
   trial = { b: P.b, dur, target: tgt, cells: others, rots: others.map(() => [0, 1, 2, 3][Math.floor(Math.random() * 4)]),
+    jit: others.map(() => [Math.random() * 2 - 1, Math.random() * 2 - 1]),
     indep: [], indepTries: 0, indepUnfit: 0, scale: P.scale, grid: P.grid, area: P.area };
 }
 function ensureIndep(nNeeded) {
@@ -171,7 +177,7 @@ function runSync(fresh) {
     }
     // 周りの点
     for (let k = 0; k < n; k++) {
-      const [cx, cy] = cellCenter(trial.cells[k]);
+      const [cx0, cy0] = cellCenter(trial.cells[k]), [jx, jy] = jitterOf(k, mode), cx = cx0 + jx, cy = cy0 + jy;
       let x, y;
       if (mode === 'indep') { const tr = trial.indep[k]; x = tr.xDeg[off + i]; y = tr.yDeg[off + i]; }
       else {
@@ -186,6 +192,23 @@ function runSync(fresh) {
   };
   raf = requestAnimationFrame(step);
 }
+// 軌道の外接矩形の半分の幅（度、縮める前）。軌道は外接矩形の中心が (0,0) なので、絶対値の最大で求まる
+const halfCache = new WeakMap();
+function halfExt(tr) {
+  let h = halfCache.get(tr);
+  if (!h) { let hx = 0, hy = 0; for (let i = 0; i < tr.xDeg.length; i++) { hx = Math.max(hx, Math.abs(tr.xDeg[i])); hy = Math.max(hy, Math.abs(tr.yDeg[i])); } h = [hx, hy]; halfCache.set(tr, h); }
+  return h;
+}
+// k 番目の周りの点のずれ（度）。軌道と点がマスからはみ出さない範囲で、試行ごとに決めた一様乱数を掛ける
+function jitterOf(k, mode) {
+  if (!P.jitter) return [0, 0];
+  const tr = mode === 'indep' ? trial.indep[k] : trial.target.tr;
+  let [hx, hy] = halfExt(tr);
+  if (mode === 'rot' && trial.rots[k] % 2 === 1) [hx, hy] = [hy, hx];
+  const c = cellDeg(), s = trial.scale;
+  const jx = Math.max(0, c / 2 - hx * s - P.dot / 2), jy = Math.max(0, c / 2 - hy * s - P.dot / 2);
+  return [trial.jit[k][0] * jx, trial.jit[k][1] * jy];
+}
 function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; }
 const modeName = { sync: '同期（同じ動き）', indep: '非同期（同じ b で別の動き）', lag: '時間をずらした同期', rot: '回転させた同期' };
 function showSyncInfo(fps, n, mode) {
@@ -196,6 +219,9 @@ function showSyncInfo(fps, n, mode) {
     `今の試行：<b>${modeName[mode]}</b>${mode === 'lag' ? `（${P.lagMs} ms）` : ''}、周りの点 <b>${n}</b> 個、b = <b>${trial.b.toFixed(2)}</b>、<b>${trial.dur.toFixed(1)}</b> 秒`,
     `ターゲットの平均の速さ：縮める前 ${sp.toFixed(1)} °/s → 表示 <b>${(sp * s).toFixed(1)} °/s</b>`,
     `マス目 ${cellDeg().toFixed(2)}°。ターゲットの軌道を作った回数 ${trial.target.tries}${trial.target.fit ? '' : '（収まらず、最後の軌道を使用）'}`,
+    n > 0 ? (() => { if (!P.jitter) return '周りの点の位置：マスの中心（ずらさない）';
+      let m = 0, mx = 0; for (let k = 0; k < n; k++) { const [a, b] = jitterOf(k, mode); const d = Math.hypot(a, b); m += d; mx = Math.max(mx, d); }
+      return `周りの点の位置：マスの中心から平均 ${(m / n).toFixed(2)}°、最大 ${mx.toFixed(2)}° ずらした（マス目 ${cellDeg().toFixed(2)}°）`; })() : '',
     mode === 'indep' ? `非同期の周りの点：作った回数の合計 ${trial.indepTries}${trial.indepUnfit ? `、収まらない軌道 ${trial.indepUnfit}` : ''}` : '',
     `画面の更新：約 ${isFinite(fps) ? fps.toFixed(0) : '—'} Hz（軌道は 60 Hz で作っている）`,
   ].filter(Boolean).join('<br>');
