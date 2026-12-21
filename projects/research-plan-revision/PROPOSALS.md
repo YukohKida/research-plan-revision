@@ -724,7 +724,8 @@
   - Pratt, J., Radulescu, P. V., Guo, R. M., & Abrams, R. A. (2010). It's alive! Animate motion captures visual attention. Psychological Science. https://pubmed.ncbi.nlm.nih.gov/20974713/（検索で存在を確認。本文は未読）
   - Rosenholtz, R. (2001). Search asymmetries? What search asymmetries? Perception & Psychophysics, 63(3), 476–489（2026-12-21 に要旨と書誌を確認。前に書いた doi:10.3758/BF03194406 は Wolfe (2001) のもので誤り。DOI は未確認）
   - Ivry, R. B., & Cohen, A. (1992). Asymmetry in visual search for targets defined by differences in movement speed. Journal of Experimental Psychology: Human Perception and Performance, 18(4), 1045–1057. doi:10.1037/0096-1523.18.4.1045（2026-12-21 に要旨と書誌を確認。本文は未読）
-  - 同期がカテゴリー判断を動かした先行研究と、Takahashi & Watanabe の後続研究：2026-12-21 の文献照合でも見つからなかった（下の追記）
+  - Takahashi, K., & Watanabe, K. (2016). Effects of synchronous motion and spatial alignment on animacy perception. 2016 8th International Conference on Knowledge and Smart Technology (KST), 261–264. doi:10.1109/KST.2016.7440491（利用者が 2026-12-21 に共有した PDF を読んだ。書誌と DOI は PDF の記載による。下の追記）
+  - 同期がカテゴリー判断を動かした先行研究：2026-12-21 の文献照合でも見つからなかった（下の追記）
 - 追記（2026-12-21、文献照合）:
   - 方法：利用者が Gemini に4つの切り口（A 同期の後続、B 同期とカテゴリー判断、C 運動と視覚探索、D 引用の芋づる）で調べてもらい、その75行を別の Claude エージェント3つが原典で照合した。確認できた66、食い違う3、確認できない6。照合の記録はリポジトリ外（Claude Duet のプロジェクトファイル sync-animacy/gemini/）。
   - 研究1：周りの点の同期を操作して、カテゴリー判断の境界（PSE）や割合のずれを測った研究は、Gemini の4本でも独自の検索（9通りの言い回し）でも見つからなかった。最も近いもの：
@@ -732,7 +733,11 @@
     - Cheng, Y., Liu, W., Yuan, X., & Jiang, Y. (2022). Psychological Science, 33(9), 1522–1531. doi:10.1177/09567976221091211：周りの歩行者への方向の引き寄せが、非同期の提示で消える。判断は向きで、カテゴリーではない（要旨で確認）。
     - Chen, C., Boyce, W. P., Palmer, C. J., & Clifford, C. W. G. (2024). Journal of Vision, 24(5):11. doi:10.1167/jov.24.5.11：周りの歩行者で歩行方向の PSE が動く（本文で確認）。
     - Liu, W., Cheng, Y., Yuan, X., & Jiang, Y. (2023). British Journal of Psychology, 114(1), 194–208. doi:10.1111/bjop.12605：周りの文脈で性別の境界が動く。同期は操作していない（要旨で確認）。
-  - 研究1の未確認：IEEE の学会論文 "Effects of synchronous motion and spatial alignment on animacy perception"（IEEE document 7440491）は、題名が最も近いが本文も要旨も読めなかった。研究1が新しいと書く前に中身を確かめる。
+  - 研究1と Takahashi & Watanabe (2016, KST) の関係（2026-12-21、利用者が共有した PDF の本文で確認）：
+    - やり方：14名。2015年と同じ25個の点・15.6°・3秒・7段階の評定。周りの点の動きを「ターゲットだけ動く／独立／同期（マス目からずらす）／同期（マス目にそろえる）」の4つにし、軌道の滑らかさ4段階と組み合わせた。アニマシーと意図の2課題。
+    - 結果：アニマシー課題では動きの条件の主効果が大きく（F(3, 39) = 30.9, ηp² = 0.70）、滑らかさのどの段階でも同期で評定が下がった。ずらした同期とそろえた同期の間に差はなかった。意図の課題も同じだが、最も滑らかでない軌道では効果がなかった。著者の結論は、評定を下げるのは同期そのもので、点の並びではない。
+    - 研究1との重なり：従属変数は評定だけで、カテゴリー判断や PSE は測っていない。研究1（同期がハエ／落ち葉の境界を動かすか）の直接の先例ではない。
+    - 設計への意味：今のデモ（`perception-control/demo-sync/`）は周りの点をマス目の中心に置き、同じ軌道で動かすので「そろえた同期」になる。ずらしても効果が同じなので、研究1では点ごとに位置を無作為にずらす配置を既定にし、「規則的な模様に見えるだけ」という別の説明を外す。デモのコードはまだ変えていない。
   - 時間のずれの統制（E2）の注意：Takahashi & Watanabe (2015) の実験3では、アニマシー課題の滑らかな軌道で +100 ms・+250 ms（ターゲットが周りより遅れる向き）でも同期の効果が有意に残った。滑らかさの低い軌道と意図の課題では 0 ms でだけ有意（"motion interaction was significant only at the 0-ms gap during the less smooth condition and at 0-, 100-, and 250-ms gaps in the smoother conditions."、Experiment 3。本文で確認）。100 ms のずれは効果を弱める統制で、消す統制ではない。S&B 刺激での残り方を予備実験で確かめる。
   - 研究2：単一点の軌跡で、生き物らしさの探索非対称性を速さをそろえて調べた研究は見つからなかった。最も近いのは Horowitz, Wolfe, DiMase, & Klieger (2007). Perception, 36, 1624–1634（運動の種類の探索。生き物らしさは測っていない。著者研究室の PDF で確認）。
     - 速さをそろえる条件は必須：速いターゲットは遅い妨害の中で見つけやすい（Ivry & Cohen, 1992）。Schultz & Bülthoff (2013) の速さは β について単調でなく、M5 でピークになる。著者も、平均の速さの差で課題が速さの判断に変わる危険を明記している（Experiment 1・2。本文で確認）。
