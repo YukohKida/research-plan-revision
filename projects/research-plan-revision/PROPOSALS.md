@@ -719,11 +719,26 @@
   4. 一番弱いところ：点を並べるには軌道を縮める必要があり、デモの既定（0.35倍）では速さが約 6 °/s から約 2 °/s に下がる。収まる軌道は 25〜34% で、ハエと落ち葉の速さの差も縮む。この大きさで心理測定関数を取り直す予備実験が要る。
   5. 計画の全文はリポジトリ外の Claude Doc「同期とアニマシーの研究計画（実験1Aの見直し）」にある（2026-12-19）。
 - 根拠:
-  - Takahashi, K., & Watanabe, K. (2015). Synchronous motion modulates animacy perception. Journal of Vision, 15(8):17. doi:10.1167/15.8.17（利用者が共有した PDF を読んだ。3 秒提示、25個の点、同期でアニマシーの評定が下がる、100 ms のずれで効果がほぼ消える、同期する点3個で十分、三つの説明）
+  - Takahashi, K., & Watanabe, K. (2015). Synchronous motion modulates animacy perception. Journal of Vision, 15(8):17. doi:10.1167/15.8.17（利用者が共有した PDF を読んだ。3 秒提示、25個の点、同期でアニマシーの評定が下がる、100 ms のずれで効果が大きく弱まる（滑らかな軌道では +100・+250 ms でも残る。下の追記）、同期する点3個で十分、三つの説明）
   - Schultz, J., & Bülthoff, H. H. (2013). Journal of Vision, 13(4):15. doi:10.1167/13.4.15（刺激と 3.3 秒の出どころ。`stimulus/README.md`）
   - Pratt, J., Radulescu, P. V., Guo, R. M., & Abrams, R. A. (2010). It's alive! Animate motion captures visual attention. Psychological Science. https://pubmed.ncbi.nlm.nih.gov/20974713/（検索で存在を確認。本文は未読）
-  - Rosenholtz, R. (2001). Search asymmetries? What search asymmetries? Perception & Psychophysics. doi:10.3758/BF03194406（検索で存在を確認。本文は未読）
-  - Ivry, R. B., & Cohen, A. (1992). 運動の速さで定義した標的の探索非対称性。Journal of Experimental Psychology: Human Perception and Performance（検索で存在を確認。巻・ページは未確認）
-  - 同期がカテゴリー判断を動かした先行研究と、Takahashi & Watanabe の後続研究は、短い検索では見つからなかった（未確認。Gemini による調査は利用者の判断待ち）
+  - Rosenholtz, R. (2001). Search asymmetries? What search asymmetries? Perception & Psychophysics, 63(3), 476–489（2026-12-21 に要旨と書誌を確認。前に書いた doi:10.3758/BF03194406 は Wolfe (2001) のもので誤り。DOI は未確認）
+  - Ivry, R. B., & Cohen, A. (1992). Asymmetry in visual search for targets defined by differences in movement speed. Journal of Experimental Psychology: Human Perception and Performance, 18(4), 1045–1057. doi:10.1037/0096-1523.18.4.1045（2026-12-21 に要旨と書誌を確認。本文は未読）
+  - 同期がカテゴリー判断を動かした先行研究と、Takahashi & Watanabe の後続研究：2026-12-21 の文献照合でも見つからなかった（下の追記）
+- 追記（2026-12-21、文献照合）:
+  - 方法：利用者が Gemini に4つの切り口（A 同期の後続、B 同期とカテゴリー判断、C 運動と視覚探索、D 引用の芋づる）で調べてもらい、その75行を別の Claude エージェント3つが原典で照合した。確認できた66、食い違う3、確認できない6。照合の記録はリポジトリ外（Claude Duet のプロジェクトファイル sync-animacy/gemini/）。
+  - 研究1：周りの点の同期を操作して、カテゴリー判断の境界（PSE）や割合のずれを測った研究は、Gemini の4本でも独自の検索（9通りの言い回し）でも見つからなかった。最も近いもの：
+    - Takahashi & Watanabe (2015)：操作は同じだが、従属変数は評定だけ（"The current study only used subjective ratings of animacy and intention as a dependent variable."、General discussion。本文で確認）。
+    - Cheng, Y., Liu, W., Yuan, X., & Jiang, Y. (2022). Psychological Science, 33(9), 1522–1531. doi:10.1177/09567976221091211：周りの歩行者への方向の引き寄せが、非同期の提示で消える。判断は向きで、カテゴリーではない（要旨で確認）。
+    - Chen, C., Boyce, W. P., Palmer, C. J., & Clifford, C. W. G. (2024). Journal of Vision, 24(5):11. doi:10.1167/jov.24.5.11：周りの歩行者で歩行方向の PSE が動く（本文で確認）。
+    - Liu, W., Cheng, Y., Yuan, X., & Jiang, Y. (2023). British Journal of Psychology, 114(1), 194–208. doi:10.1111/bjop.12605：周りの文脈で性別の境界が動く。同期は操作していない（要旨で確認）。
+  - 研究1の未確認：IEEE の学会論文 "Effects of synchronous motion and spatial alignment on animacy perception"（IEEE document 7440491）は、題名が最も近いが本文も要旨も読めなかった。研究1が新しいと書く前に中身を確かめる。
+  - 時間のずれの統制（E2）の注意：Takahashi & Watanabe (2015) の実験3では、アニマシー課題の滑らかな軌道で +100 ms・+250 ms（ターゲットが周りより遅れる向き）でも同期の効果が有意に残った。滑らかさの低い軌道と意図の課題では 0 ms でだけ有意（"motion interaction was significant only at the 0-ms gap during the less smooth condition and at 0-, 100-, and 250-ms gaps in the smoother conditions."、Experiment 3。本文で確認）。100 ms のずれは効果を弱める統制で、消す統制ではない。S&B 刺激での残り方を予備実験で確かめる。
+  - 研究2：単一点の軌跡で、生き物らしさの探索非対称性を速さをそろえて調べた研究は見つからなかった。最も近いのは Horowitz, Wolfe, DiMase, & Klieger (2007). Perception, 36, 1624–1634（運動の種類の探索。生き物らしさは測っていない。著者研究室の PDF で確認）。
+    - 速さをそろえる条件は必須：速いターゲットは遅い妨害の中で見つけやすい（Ivry & Cohen, 1992）。Schultz & Bülthoff (2013) の速さは β について単調でなく、M5 でピークになる。著者も、平均の速さの差で課題が速さの判断に変わる危険を明記している（Experiment 1・2。本文で確認）。
+    - 平均だけでなく速さと向きのばらつきもそろえ、入れ替えが対称な設計にする（Rosenholtz, R. (1999). Vision Research, 39(19), 3157–3163、Rosenholtz (2001)、Wolfe, J. M. (2001). Perception & Psychophysics, 63(3), 381–389, doi:10.3758/BF03194406。いずれも要旨で確認）。
+    - 上下反転には前例がある：van Boxtel, J. J. A., & Lu, H. (2012). PLoS ONE, 7(5):e37085. doi:10.1371/journal.pone.0037085（反転で pop-out が消える。本文で確認）。ただし上向きの動きは生き物らしく見えやすいという報告（Szego & Rutherford, 2008, Evolution and Human Behavior。未確認）があるので、反転条件でも生き物らしさの評定を取る。
+    - Meyerhoff, H. S., Schwan, S., & Huff, M. (2014). JEP:HPP, 40(2), 702–717. doi:10.1037/a0034846：追跡の探索非対称性（実験2、著者版の本文で確認）。
+    - 前例として使わない：Pratt et al. (2010) は検出の反応時間の比較で、探索非対称性ではない。Wang et al. (2010, Psychological Science, 21(8), 1083–1089) の探索の傾きの数値は本文で確かめられていないので引かない。
 - 核との関係: 核に触れる（研究の問い「文脈の付与操作によって、知覚は意図的に操作できるか」の中で、文脈を場面の写真から周りの点の同期に広げ、新しい実験の柱を加える。場面写真の実験1A〜1D・1A-N、刺激のコード、PSE・JND とベイズ観察者モデル、オンライン・12分以内の前提は変えない）
 - 監査: 未実施（auditor サブエージェントは使っていない）
